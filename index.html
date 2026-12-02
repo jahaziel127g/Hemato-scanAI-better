@@ -1,372 +1,1117 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <link rel="icon" type="image/png" href="favicon.png">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HEMATO-X AI</title>
+  <title>HEMATO-X AI — Educational Blood Cell Classifier</title>
+  <meta name="description" content="HEMATO-X AI is an educational prototype that scans blood cell images with a Teachable Machine model and explains the result. Not a medical device.">
+  <meta name="theme-color" content="#0a101f">
+  <meta property="og:title" content="HEMATO-X AI">
+  <meta property="og:description" content="Educational blood cell image classifier — upload, scan, understand. Not a medical device.">
+  <link rel="icon" type="image/png" href="favicon.png">
 
-  <link href="https://fonts.googleapis.com/css2?family=Cedarville+Cursive&family=Doto:wght@100..900&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@600;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
+  <!-- Teachable Machine runtime (pinned versions, per official export) -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
 
   <style>
-    * {
-      box-sizing: border-box;
+    :root {
+      --bg: #0a101f;
+      --card: #121b31;
+      --card-2: #0e1628;
+      --border: #22325a;
+      --border-soft: #1b2a4a;
+      --text: #e6edf7;
+      --muted: #93a6c8;
+      --primary: #38bdf8;
+      --primary-deep: #0ea5e9;
+      --teal: #2dd4bf;
+      --alert: #fb7185;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --radius: 18px;
+      --shadow: 0 10px 30px rgba(2, 8, 20, 0.45);
     }
-#aboutCreator {
-    position: absolute;
-    top: 220px;
-    left: 4%;
-    width: 28%;
-    max-width: 340px;
-    text-align: center;
-    background: #17243a;
-    border: 1px solid #334b70;
-    border-radius: 20px;
-    padding: 20px;
-    color: white;
-    box-sizing: border-box;
-}
-  
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
     body {
-      font-family: Doto, Arial, sans-serif;
-      background: #101827;
-      color: white;
-      text-align: center;
-      padding: 20px;
       margin: 0;
+      padding: 0 16px 40px;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background:
+        radial-gradient(900px 420px at 15% -10%, rgba(56, 189, 248, 0.12), transparent 60%),
+        radial-gradient(900px 420px at 110% 0%, rgba(45, 212, 191, 0.08), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
     }
 
-    .app {
-      max-width: 420px;
-      margin: auto;
-      background: #1e293b;
+    .skip-link {
+      position: absolute;
+      left: -999px;
+      top: 8px;
+      background: var(--primary-deep);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 8px;
+      z-index: 100;
+    }
+    .skip-link:focus { left: 8px; }
+
+    /* ---------- Header ---------- */
+    .site-header {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 22px 4px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(56,189,248,0.18), rgba(45,212,191,0.14));
+      border: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      font-family: Doto, Inter, sans-serif;
+      font-weight: 900;
+      font-size: clamp(1.35rem, 2.6vw, 1.7rem);
+      letter-spacing: 0.04em;
+      margin: 0;
+      color: var(--primary);
+      line-height: 1.1;
+    }
+
+    .brand small {
+      display: block;
+      font-family: Inter, sans-serif;
+      font-weight: 500;
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--muted);
+    }
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .status-pill.loading { color: var(--warn); }
+    .status-pill.loading .status-dot { background: var(--warn); animation: pulse 1.1s ease-in-out infinite; }
+    .status-pill.ready { color: var(--ok); }
+    .status-pill.ready .status-dot { background: var(--ok); }
+    .status-pill.failed { color: var(--alert); }
+    .status-pill.failed .status-dot { background: var(--alert); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+
+    /* ---------- Layout ---------- */
+    .tagline {
+      max-width: 1060px;
+      margin: 2px auto 18px;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.6;
+    }
+    .tagline strong { color: var(--text); }
+
+    .workspace {
+      max-width: 1060px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .card {
+      background: linear-gradient(180deg, var(--card), var(--card-2));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
       padding: 22px;
-      border-radius: 18px;
     }
 
-    h1 {
-      color: #38bdf8;
-      margin-top: 0;
+    .card h2 {
+      margin: 0 0 4px;
+      font-size: 1.02rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .card .hint {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.5;
     }
 
-    .upload-button {
-      display: inline-block;
-      background: #2563eb;
-      color: white;
-      padding: 12px 20px;
-      border-radius: 10px;
+    /* ---------- Upload card ---------- */
+    .upload-card { text-align: left; }
+
+    .dropzone {
+      position: relative;
+      border: 1.5px dashed #2c4070;
+      border-radius: 14px;
+      background: rgba(10, 18, 34, 0.55);
+      padding: 26px 18px;
+      text-align: center;
       cursor: pointer;
-      font-weight: bold;
+      transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+      outline: none;
+    }
+    .dropzone:hover, .dropzone:focus-visible {
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.06);
+    }
+    .dropzone:focus-visible { box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35); }
+    .dropzone.is-dragover {
+      border-color: var(--teal);
+      background: rgba(45, 212, 191, 0.1);
+      transform: scale(1.005);
     }
 
-    button,
-    input {
-      margin: 12px 0;
-      padding: 12px;
-      border-radius: 9px;
-      max-width: 100%;
+    .dropzone-icon {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 10px;
+      display: grid;
+      place-items: center;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(56,189,248,0.16), rgba(45,212,191,0.12));
+      border: 1px solid var(--border);
+    }
+
+    .dropzone-title { font-weight: 600; font-size: 0.95rem; }
+    .dropzone-sub { color: var(--muted); font-size: 0.8rem; margin-top: 6px; line-height: 1.5; }
+
+    .preview-wrap {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #060b16;
+    }
+    .preview-wrap img {
+      display: block;
+      width: 100%;
+      max-height: 340px;
+      object-fit: contain;
+      margin: 0;
+      border-radius: 0;
+    }
+
+    .scan-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(6, 12, 24, 0.25), rgba(6, 12, 24, 0.55));
+      display: grid;
+      place-items: center;
+      text-align: center;
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--primary);
+    }
+    /* explicit display beats the UA [hidden] rule, so restate it */
+    .scan-overlay[hidden] { display: none; }
+    .scan-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, var(--primary), transparent);
+      box-shadow: 0 0 18px 4px rgba(56, 189, 248, 0.45);
+      animation: scanmove 1.6s ease-in-out infinite;
+    }
+    @keyframes scanmove {
+      0% { top: 6%; }
+      50% { top: 90%; }
+      100% { top: 6%; }
+    }
+
+    .file-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+      margin-top: 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      min-height: 1em;
+    }
+    .file-meta .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ---------- Controls ---------- */
+    .controls {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+      flex-wrap: wrap;
     }
 
     button {
-      background: #0284c7;
-      color: white;
+      font-family: inherit;
       border: none;
-      font-size: 15px;
+      border-radius: 12px;
+      padding: 13px 20px;
+      font-size: 0.92rem;
+      font-weight: 700;
       cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
     }
+    button:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.45);
+    }
+
+    .btn-primary {
+      flex: 1 1 200px;
+      color: #06121f;
+      background: linear-gradient(135deg, var(--primary), var(--teal));
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.3);
+    }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.06); }
 
     button:disabled {
-      background: #475569;
+      background: #233350;
+      color: #7c8fb4;
       cursor: not-allowed;
+      box-shadow: none;
     }
 
-    img {
-      max-width: 100%;
-      border-radius: 12px;
-      margin-top: 15px;
+    /* ---------- Result card ---------- */
+    .result-card { min-height: 320px; }
+
+    #result { font-size: 0.92rem; line-height: 1.6; }
+    #result:focus { outline: none; }
+
+    .res-message { color: var(--muted); padding: 8px 0; }
+    .res-message.is-error { color: var(--alert); font-weight: 500; }
+
+    .verdict {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 14px;
+      background: rgba(10, 18, 34, 0.45);
+    }
+    .verdict.tone-alert { border-color: rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.07); }
+    .verdict.tone-ok    { border-color: rgba(52, 211, 153, 0.5); background: rgba(52, 211, 153, 0.06); }
+    .verdict.tone-warn  { border-color: rgba(251, 191, 36, 0.5);  background: rgba(251, 191, 36, 0.06); }
+
+    .verdict-head { display: flex; align-items: flex-start; gap: 12px; }
+
+    .verdict-icon {
+      width: 40px;
+      height: 40px;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+    }
+    .tone-alert .verdict-icon { color: var(--alert); }
+    .tone-ok    .verdict-icon { color: var(--ok); }
+    .tone-warn  .verdict-icon { color: var(--warn); }
+
+    .verdict-title { font-weight: 700; font-size: 1.02rem; line-height: 1.35; }
+    .verdict-sub { color: var(--muted); font-size: 0.82rem; margin-top: 3px; }
+
+    .verdict-confidence {
+      margin-left: auto;
+      text-align: right;
+      flex: 0 0 auto;
+    }
+    .verdict-confidence .pct {
+      font-family: Doto, monospace;
+      font-weight: 900;
+      font-size: 1.7rem;
+      line-height: 1;
+    }
+    .tone-alert .pct { color: var(--alert); }
+    .tone-ok .pct    { color: var(--ok); }
+    .tone-warn .pct  { color: var(--warn); }
+    .verdict-confidence .lbl { font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+
+    .section-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--primary);
+      margin: 16px 0 6px;
     }
 
-    #result {
-      margin-top: 20px;
-      padding: 15px;
-      background: #334155;
-      border-radius: 12px;
-      word-wrap: break-word;
+    .bars { margin-top: 4px; }
+    .bar-row { margin: 10px 0 2px; }
+    .bar-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      margin-bottom: 5px;
     }
-
-    .error {
-      color: #fca5a5;
+    .bar-labels .cls { font-weight: 600; }
+    .bar-labels .val { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .bar-track {
+      height: 10px;
+      border-radius: 999px;
+      background: #1a2745;
+      overflow: hidden;
+      border: 1px solid var(--border-soft);
     }
+    .bar-fill {
+      height: 100%;
+      width: 0;
+      border-radius: 999px;
+      transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .bar-fill.c-alert { background: linear-gradient(90deg, #f43f5e, #fb7185); }
+    .bar-fill.c-ok    { background: linear-gradient(90deg, #10b981, #34d399); }
 
-    .disclaimer {
-      font-size: 13px;
-      color: #cbd5e1;
+    .info-block {
+      border: 1px solid var(--border-soft);
+      border-left: 3px solid var(--primary);
+      border-radius: 10px;
+      background: rgba(10, 18, 34, 0.4);
+      padding: 12px 14px;
       margin-top: 10px;
+      font-size: 0.86rem;
+      color: #c7d4ea;
     }
- #result.scanning::before {
-    content: "";
-    display: inline-block;
-    width: 20px;
-    height: 20px;
-    border: 3px solid #334b70;
-    border-top-color: #38bdf8;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-    margin-right: 10px;
-    vertical-align: middle;
-}
+    .info-block b { color: var(--text); display: block; margin-bottom: 4px; font-size: 0.8rem; letter-spacing: 0.02em; }
 
-@keyframes spin {
-    to {
-        transform: rotate(360deg);
+    .tips { margin: 8px 0 0; padding-left: 18px; color: #c7d4ea; font-size: 0.86rem; }
+    .tips li { margin: 5px 0; }
+
+    .disclaimer-box {
+      margin-top: 14px;
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.06);
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 0.8rem;
+      color: #eadfc4;
+      line-height: 1.55;
     }
- }
+    .disclaimer-box b { color: var(--warn); }
+
+    /* ---------- How it works ---------- */
+    .how { max-width: 1060px; margin: 18px auto 0; }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 12px;
+    }
+    .step {
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      background: rgba(10, 18, 34, 0.45);
+      padding: 16px;
+    }
+    .step .num {
+      font-family: Doto, monospace;
+      font-weight: 900;
+      color: var(--primary);
+      font-size: 1.15rem;
+    }
+    .step h3 { margin: 6px 0 6px; font-size: 0.92rem; }
+    .step p { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.55; }
+
+    /* ---------- Team ---------- */
+    .team { max-width: 1060px; margin: 18px auto 0; }
+    .team-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 12px;
+    }
+    .member {
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      background: rgba(10, 18, 34, 0.45);
+      padding: 18px 16px;
+      text-align: center;
+    }
+    .avatar {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 10px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      font-weight: 700;
+      color: #06121f;
+      background: linear-gradient(135deg, var(--primary), var(--teal));
+      font-size: 0.95rem;
+    }
+    .member:nth-child(2) .avatar { background: linear-gradient(135deg, #818cf8, #38bdf8); }
+    .member:nth-child(3) .avatar { background: linear-gradient(135deg, #34d399, #2dd4bf); }
+    .member h3 { margin: 0; font-size: 0.95rem; }
+    .role-badge {
+      display: inline-block;
+      margin-top: 7px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--primary);
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 999px;
+      padding: 4px 10px;
+    }
+    .member p { color: var(--muted); font-size: 0.8rem; margin: 9px 0 0; line-height: 1.5; }
+
+    /* ---------- Footer ---------- */
+    .site-footer {
+      max-width: 1060px;
+      margin: 26px auto 0;
+      border-top: 1px solid var(--border-soft);
+      padding-top: 18px;
+      color: var(--muted);
+      font-size: 0.78rem;
+      line-height: 1.7;
+      text-align: center;
+    }
+    .site-footer .model-line { color: #64789e; }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 860px) {
+      .workspace { grid-template-columns: 1fr; }
+      .steps, .team-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+      html { scroll-behavior: auto; }
+    }
   </style>
 </head>
 
 <body>
-  <div class="app">
-    <h1>🧬 HEMATO-X AI</h1>
-    <p>Educational Blood Cell Image Classifier</p>
+  <a class="skip-link" href="#main">Skip to content</a>
 
-    <label for="imageUpload" class="upload-button">
-      Upload Blood Cell Image
-    </label>
+  <header class="site-header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+          <circle cx="14" cy="14" r="10" stroke="#38bdf8" stroke-width="2"/>
+          <circle cx="14" cy="14" r="4" fill="#2dd4bf"/>
+          <line x1="2" y1="14" x2="26" y2="14" stroke="#38bdf8" stroke-width="1" stroke-dasharray="3 3" opacity="0.7"/>
+        </svg>
+      </div>
+      <div>
+        <h1>HEMATO-X AI</h1>
+        <small>Educational Blood Cell Classifier</small>
+      </div>
+    </div>
+    <div id="modelStatus" class="status-pill loading" role="status">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="modelStatusText">Loading AI model…</span>
+    </div>
+  </header>
 
-    <input
-      type="file"
-      id="imageUpload"
-      accept="image/*"
-      hidden
-    >
+  <main id="main">
+    <p class="tagline">
+      Upload a blood-smear image and the AI scans it for patterns associated with
+      <strong>Acute Lymphoblastic Leukemia (ALL)</strong>. This is an <strong>educational prototype</strong> —
+      it cannot diagnose disease and never replaces a qualified medical professional.
+    </p>
 
-    <br>
+    <div class="workspace">
+      <!-- Upload & analyse -->
+      <section class="card upload-card" aria-labelledby="uploadHeading">
+        <h2 id="uploadHeading">1. Add a blood cell image</h2>
+        <p class="hint">Drag &amp; drop, paste from clipboard (Ctrl+V), or click to browse. JPG / PNG work best.</p>
 
-    <img id="preview" alt="Uploaded blood cell image" style="display:none">
+        <div class="dropzone" id="dropZone" tabindex="0" role="button"
+             aria-label="Upload blood cell image: click, drop a file, or paste from clipboard">
+          <div id="dropPlaceholder">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <div class="dropzone-title">Drop an image here or click to browse</div>
+            <div class="dropzone-sub">Single blood cell close-ups give the clearest scan.<br>You can also paste an image with Ctrl+V.</div>
+          </div>
 
-    <br>
+          <div class="preview-wrap" id="previewWrap" hidden>
+            <img id="preview" alt="Uploaded blood cell image preview">
+            <div class="scan-overlay" id="scanOverlay" hidden>
+              <div class="scan-line" aria-hidden="true"></div>
+              <span>ANALYSING…</span>
+            </div>
+          </div>
+        </div>
 
-    <button id="analyseButton" type="button" disabled>
-      Loading AI model…
-    </button>
+        <div class="file-meta">
+          <span class="name" id="fileMetaName"></span>
+          <span id="fileMetaSize"></span>
+        </div>
 
-    <div id="result">Loading AI model…</div>
-  </div>
-  
-  <br>
-  <details id="aboutcreator">
-    <summary>about the creator</summary>
-    <p> Muhammed Zayan :the master mind behind the website and the idea(The Leader)</p>
-    <p> Ceaser Dilip: coding helper (coding helper)</p>
-    <p> Farhan Ajmal:Another master mind who helped (error fixer)</p>
-  </details>
+        <div class="controls">
+          <button id="analyseButton" type="button" class="btn-primary" disabled>Loading AI model…</button>
+        </div>
+
+        <input type="file" id="imageUpload" accept="image/*" hidden>
+      </section>
+
+      <!-- Result -->
+      <section class="card result-card" aria-labelledby="resultHeading">
+        <h2 id="resultHeading">2. Scan result</h2>
+        <p class="hint">The model reports a confidence score for each class it was trained on.</p>
+        <div id="result" role="region" aria-live="polite" tabindex="-1">
+          <p class="res-message">Loading AI model…</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- How it works -->
+    <section class="card how" aria-labelledby="howHeading">
+      <h2 id="howHeading">How it works</h2>
+      <div class="steps">
+        <div class="step">
+          <div class="num">01</div>
+          <h3>Upload</h3>
+          <p>Add a microscope blood-smear photo. The image stays in your browser — nothing is sent to a server.</p>
+        </div>
+        <div class="step">
+          <div class="num">02</div>
+          <h3>Scan</h3>
+          <p>A convolutional neural network (trained with Google Teachable Machine, 224×224 input) compares the cell patterns against its two trained classes.</p>
+        </div>
+        <div class="step">
+          <div class="num">03</div>
+          <h3>Understand</h3>
+          <p>You get a verdict with confidence bars and educational context for each possible result — plus a clear reminder of what AI cannot do.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Team -->
+    <section class="card team" aria-labelledby="teamHeading">
+      <h2 id="teamHeading">About the team</h2>
+      <div class="team-grid">
+        <div class="member">
+          <div class="avatar" aria-hidden="true">MZ</div>
+          <h3>Muhammed Zayan</h3>
+          <span class="role-badge">The Leader</span>
+          <p>Mastermind behind the website and the idea — project vision, direction and delivery.</p>
+        </div>
+        <div class="member">
+          <div class="avatar" aria-hidden="true">CD</div>
+          <h3>Ceaser Dilip</h3>
+          <span class="role-badge">Coding Helper</span>
+          <p>Helped build and wire up the application code.</p>
+        </div>
+        <div class="member">
+          <div class="avatar" aria-hidden="true">FA</div>
+          <h3>Farhan Ajmal</h3>
+          <span class="role-badge">Error Fixer</span>
+          <p>Mastermind who helped — tracked down and fixed the tricky bugs.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      HEMATO-X AI is an educational prototype. It cannot diagnose cancer or any disease and must never
+      replace professional medical testing. If you have health concerns, consult a qualified medical professional.
+    </p>
+    <p class="model-line">
+      Model: CellScanAI &middot; 2 classes &middot; input 224&times;224 &middot; confidence threshold 65% &middot;
+      built with Google Teachable Machine &middot; all processing happens locally in your browser
+    </p>
+  </footer>
+
   <script>
+  (function () {
+    "use strict";
+
+    // ---------------------------------------------------------
+    // Configuration
+    // ---------------------------------------------------------
     const MODEL_URL = "./MODEL/model.json";
     const METADATA_URL = "./MODEL/metadata.json";
     const CONFIDENCE_THRESHOLD = 0.65;
 
-    const upload = document.getElementById("imageUpload");
-    const preview = document.getElementById("preview");
-    const result = document.getElementById("result");
-    const analyseButton = document.getElementById("analyseButton");
+    // Educational content per trained class. Keys are lower-cased labels
+    // from MODEL/metadata.json (matched exactly, never by substring).
+    const CLASS_INFO = {
+      "all samples": {
+        tone: "alert",
+        title: "Pattern consistent with ALL samples",
+        sub: "The model sees blast-like cells associated with Acute Lymphoblastic Leukemia (ALL).",
+        meaning:
+          "The image resembles the training examples labelled 'ALL samples' — cells that look like " +
+          "lymphoblasts: often larger than normal lymphocytes, with a high nuclear-to-cytoplasmic ratio " +
+          "and fine chromatin. This is a visual pattern match, not a diagnosis.",
+        nextSteps:
+          "In real clinical care, a suspected ALL finding is followed up with a complete blood count (CBC) " +
+          "with differential, peripheral blood smear review by a hematologist, bone marrow aspiration and " +
+          "biopsy, and flow cytometry / cytogenetic testing.",
+        treatment:
+          "ALL is a treatable condition. Modern treatment typically combines multi-agent chemotherapy, " +
+          "targeted therapy, and in some cases stem-cell transplantation, with supportive care. Many " +
+          "patients — especially children — achieve long-term remission, and a significant proportion are " +
+          "cured. Outcomes depend strongly on the individual case and must be assessed by specialists."
+      },
+      "non-all samples": {
+        tone: "ok",
+        title: "No ALL-like pattern detected",
+        sub: "The model classifies this image as 'non-ALL samples'.",
+        meaning:
+          "The image resembles the training examples labelled 'non-ALL samples' — the model did not find " +
+          "the blast-like cell patterns it associates with ALL. Remember this is a pattern match on one " +
+          "image, not a health certificate: many blood conditions look different from ALL.",
+        nextSteps:
+          "A 'non-ALL' image result does not rule out illness. Real screening relies on complete blood " +
+          "counts, smear reviews and clinical examination — not on a single image classification.",
+        treatment:
+          "'Non-ALL' is a broad image category, not a disease and not a treatment category. No treatment " +
+          "can be determined from this prediction."
+      }
+    };
 
-    let model = null;
-    let imageURL = null;
-    let isAnalysing = false;
+    const UNCERTAIN_TIPS = [
+      "Use a clear, well-lit close-up of a single cell or small cell group.",
+      "Avoid blurry, dark or heavily stained images.",
+      "Match the magnification and stain style of typical training smears (e.g. blood-smear microscope photos).",
+      "Try another image — a low score means the model simply does not recognise the pattern."
+    ];
 
-    function setResult(message, isError = false) {
-    result.textContent = message;
+    // ---------------------------------------------------------
+    // Element references
+    // ---------------------------------------------------------
+    const els = {
+      status: document.getElementById("modelStatus"),
+      statusText: document.getElementById("modelStatusText"),
+      dropZone: document.getElementById("dropZone"),
+      dropPlaceholder: document.getElementById("dropPlaceholder"),
+      previewWrap: document.getElementById("previewWrap"),
+      preview: document.getElementById("preview"),
+      scanOverlay: document.getElementById("scanOverlay"),
+      fileMetaName: document.getElementById("fileMetaName"),
+      fileMetaSize: document.getElementById("fileMetaSize"),
+      upload: document.getElementById("imageUpload"),
+      analyseButton: document.getElementById("analyseButton"),
+      result: document.getElementById("result")
+    };
 
-    if (isError) {
-        result.classList.add("error");
-        result.classList.remove("scanning");
-    } else {
-        result.classList.remove("error");
+    const state = {
+      model: null,
+      imageURL: null,
+      isAnalysing: false
+    };
+
+    // ---------------------------------------------------------
+    // Small DOM helpers (text-only insertion: safe by construction)
+    // ---------------------------------------------------------
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
     }
-}
+
+    function clearResult() {
+      els.result.innerHTML = "";
+    }
+
+    function showMessage(text, isError) {
+      clearResult();
+      els.result.append(el("p", "res-message" + (isError ? " is-error" : ""), text));
+    }
+
+    function setStatus(kind, text) {
+      els.status.className = "status-pill " + kind;
+      els.statusText.textContent = text;
+    }
 
     function updateAnalyseButton() {
-      const canAnalyse =
-        Boolean(model) &&
-        upload.files.length > 0 &&
-        !isAnalysing;
-
-      analyseButton.disabled = !canAnalyse;
+      const canAnalyse = Boolean(state.model) && els.upload.files.length > 0 && !state.isAnalysing;
+      els.analyseButton.disabled = !canAnalyse;
 
       if (canAnalyse) {
-        analyseButton.textContent = "Analyse Image";
-      } else if (!model) {
-        analyseButton.textContent = "Loading AI model…";
-      } else if (isAnalysing) {
-        analyseButton.textContent = "Analysing…";
+        els.analyseButton.textContent = "Analyse Image";
+      } else if (!state.model) {
+        els.analyseButton.textContent = "Loading AI model…";
+      } else if (state.isAnalysing) {
+        els.analyseButton.textContent = "Analysing…";
       } else {
-        analyseButton.textContent = "Upload an image first";
+        els.analyseButton.textContent = "Upload an image first";
       }
     }
 
-    async function loadAI() {
-      try {
-        setResult("Loading AI model…");
-
-        model = await tmImage.load(MODEL_URL, METADATA_URL);
-
-        setResult("AI model loaded successfully. Ready to scan.");
-      } catch (error) {
-        model = null;
-
-        console.error("Model loading error:", error);
-
-        setResult(
-          "Model loading error. Check that MODEL/model.json, MODEL/metadata.json, and the model weights file are available.",
-          true
-        );
-      } finally {
-        updateAnalyseButton();
-      }
+    // ---------------------------------------------------------
+    // Result renderers
+    // ---------------------------------------------------------
+    function renderIdle() {
+      clearResult();
+      els.result.append(el("p", "res-message",
+        "Model ready. Add a blood cell image on the left, then press Analyse."));
     }
 
-    upload.addEventListener("change", () => {
-      const file = upload.files[0];
+    function classInfoFor(className) {
+      const key = String(className || "").trim().toLowerCase();
+      return CLASS_INFO[key] || null;
+    }
 
-      if (!file) {
+    function renderConfidenceBars(predictions) {
+      const wrap = el("div", "bars");
+      wrap.append(el("div", "section-label", "Confidence by class"));
+
+      predictions.forEach(function (p) {
+        const info = classInfoFor(p.className);
+        const row = el("div", "bar-row");
+
+        const labels = el("div", "bar-labels");
+        labels.append(el("span", "cls", p.className));
+        labels.append(el("span", "val", (p.probability * 100).toFixed(1) + "%"));
+        row.append(labels);
+
+        const track = el("div", "bar-track");
+        const fill = el("div", "bar-fill " + (info && info.tone === "alert" ? "c-alert" : "c-ok"));
+        track.append(fill);
+        row.append(track);
+
+        wrap.append(row);
+
+        // Animate the fill after insertion so the CSS transition plays.
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            fill.style.width = Math.max(1, Math.round(p.probability * 100)) + "%";
+          });
+        });
+      });
+
+      return wrap;
+    }
+
+    function renderPrediction(best, allPredictions) {
+      const info = classInfoFor(best.className);
+      const tone = info ? info.tone : "warn";
+
+      clearResult();
+
+      const verdict = el("div", "verdict tone-" + tone);
+      const head = el("div", "verdict-head");
+
+      const icon = el("div", "verdict-icon");
+      icon.setAttribute("aria-hidden", "true");
+      if (tone === "alert") {
+        icon.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+      } else if (tone === "ok") {
+        icon.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
+      } else {
+        icon.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+      }
+
+      const titleWrap = el("div");
+      titleWrap.append(el("div", "verdict-title", "AI Prediction: " + (info ? info.title : best.className)));
+      titleWrap.append(el("div", "verdict-sub", info ? info.sub : ""));
+
+      const conf = el("div", "verdict-confidence");
+      conf.append(el("div", "pct", (best.probability * 100).toFixed(1) + "%"));
+      conf.append(el("div", "lbl", "confidence"));
+
+      head.append(icon, titleWrap, conf);
+      verdict.append(head);
+      els.result.append(verdict);
+
+      // Per-class confidence bars
+      els.result.append(renderConfidenceBars(allPredictions));
+
+      if (info) {
+        const meaning = el("div", "info-block");
+        meaning.append(el("b", null, "What this means"));
+        meaning.append(document.createTextNode(info.meaning));
+        els.result.append(meaning);
+
+        const steps = el("div", "info-block");
+        steps.append(el("b", null, "Typical follow-up in real care"));
+        steps.append(document.createTextNode(info.nextSteps));
+        els.result.append(steps);
+
+        const treatmentHeading = el("div", "section-label", "Treatment information (educational)");
+        els.result.append(treatmentHeading);
+        const treatment = el("div", "info-block");
+        treatment.append(document.createTextNode(info.treatment));
+        els.result.append(treatment);
+      }
+
+      const box = el("div", "disclaimer-box");
+      const b = el("b", null, "Important: ");
+      box.append(b);
+      box.append(document.createTextNode(
+        "HEMATO-X AI is an educational prototype. An image prediction cannot diagnose a disease — " +
+        "diagnosis and treatment decisions require qualified medical professionals and laboratory testing."));
+      els.result.append(box);
+    }
+
+    function renderUncertain(best) {
+      clearResult();
+
+      const verdict = el("div", "verdict tone-warn");
+      const head = el("div", "verdict-head");
+
+      const icon = el("div", "verdict-icon");
+      icon.setAttribute("aria-hidden", "true");
+      icon.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+
+      const titleWrap = el("div");
+      titleWrap.append(el("div", "verdict-title", "Uncertain result"));
+      titleWrap.append(el("div", "verdict-sub",
+        "Closest match: " + best.className + " at " + (best.probability * 100).toFixed(1) +
+        "% — below the " + Math.round(CONFIDENCE_THRESHOLD * 100) + "% confidence threshold."));
+
+      head.append(icon, titleWrap);
+      verdict.append(head);
+      els.result.append(verdict);
+
+      els.result.append(el("div", "section-label", "Tips for a clearer scan"));
+      const list = el("ul", "tips");
+      UNCERTAIN_TIPS.forEach(function (t) { list.append(el("li", null, t)); });
+      els.result.append(list);
+
+      const box = el("div", "disclaimer-box");
+      const b = el("b", null, "Important: ");
+      box.append(b);
+      box.append(document.createTextNode(
+        "An uncertain result is not a negative (or positive) finding — it only means this image was not " +
+        "clear enough for the model. This tool never diagnoses disease."));
+      els.result.append(box);
+    }
+
+    // ---------------------------------------------------------
+    // File handling (click / drag & drop / paste)
+    // ---------------------------------------------------------
+    function handleFile(file) {
+      if (state.isAnalysing) {
+        showMessage("Busy analysing the current image — one moment.", false);
+        return;
+      }
+      if (!file) return;
+
+      if (!file.type || file.type.indexOf("image/") !== 0) {
+        showMessage("That file is not an image. Please choose a JPG or PNG blood cell photo.", true);
         return;
       }
 
-      if (imageURL) {
-        URL.revokeObjectURL(imageURL);
+      if (state.imageURL) {
+        URL.revokeObjectURL(state.imageURL);
+        state.imageURL = null;
       }
 
-      imageURL = URL.createObjectURL(file);
-      preview.src = imageURL;
-      preview.style.display = "block";
+      state.imageURL = URL.createObjectURL(file);
+      els.preview.src = state.imageURL;
+      els.dropPlaceholder.hidden = true;
+      els.previewWrap.hidden = false;
+      els.fileMetaName.textContent = file.name || "pasted image";
+      els.fileMetaSize.textContent = (file.size / 1024).toFixed(0) + " KB";
 
-      setResult("Image ready for analysis.");
+      showMessage("Image ready for analysis.", false);
       updateAnalyseButton();
-    });
+    }
 
     function waitForImageLoad() {
-      if (preview.complete && preview.naturalWidth > 0) {
+      if (els.preview.complete && els.preview.naturalWidth > 0) {
         return Promise.resolve();
       }
-
-      return new Promise((resolve, reject) => {
-        preview.addEventListener("load", resolve, { once: true });
-
-        preview.addEventListener(
-          "error",
-          () => reject(new Error("The selected image could not be loaded.")),
-          { once: true }
-        );
+      return new Promise(function (resolve, reject) {
+        els.preview.addEventListener("load", resolve, { once: true });
+        els.preview.addEventListener("error", function () {
+          reject(new Error("The selected image could not be loaded."));
+        }, { once: true });
       });
     }
 
-    function showPrediction(prediction) {
-      const confidence = (prediction.probability * 100).toFixed(1);
-
-      result.textContent = "";
-
-      const heading = document.createElement("h3");
-      heading.textContent = "AI Prediction";
-
-      const label = document.createElement("p");
-      label.textContent = prediction.className;
-
-      const confidenceText = document.createElement("p");
-      confidenceText.textContent = `Model confidence: ${confidence}%`;
-
-      const disclaimer = document.createElement("p");
-      disclaimer.className = "disclaimer";
-      disclaimer.textContent =
-        "⚠️Our project is an educational prototype. It cannot diagnose cancer or replace professional medical testing.⚠️";
-
-      result.append(heading, label, confidenceText, disclaimer);
-   const treatmentHeading = document.createElement("h3");
-treatmentHeading.textContent = "Treatment Information";
-
-const treatmentText = document.createElement("p");
-
-if (prediction.className.trim().toLowerCase() === "all samples") {
-    treatmentText.textContent =
-        "ALL (Acute Lymphoblastic Leukemia): Treatment is available. " +
-        "Treatment may include chemotherapy, targeted therapy or other " +
-        "specialist treatments. Many patients achieve long-term remission, " +
-        "and some are cured. Outcomes depend on the individual case.";
-} else {
-    treatmentText.textContent =
-        "Non-ALL: This is a broad image category, not a specific disease. " +
-        "A treatment cannot be determined from this AI prediction.";
-}
-
-const treatmentNote = document.createElement("p");
-treatmentNote.textContent =
-    "Important: This is educational information only. An AI image prediction " +
-    "cannot diagnose a disease. Diagnosis and treatment decisions require qualified medical professionals.";
-
-result.append(treatmentHeading, treatmentText, treatmentNote); }
-
+    // ---------------------------------------------------------
+    // Analysis
+    // ---------------------------------------------------------
     async function analyse() {
-      if (!model) {
-        setResult("Please wait for the AI model to load.", true);
+      if (!state.model) {
+        showMessage("Please wait for the AI model to load.", true);
         return;
       }
-
-      if (!upload.files.length) {
-        setResult("Please upload an image first.", true);
+      if (!els.upload.files.length) {
+        showMessage("Please upload an image first.", true);
         return;
       }
+      if (state.isAnalysing) return;
 
-      if (isAnalysing) {
-        return;
-      }
-
-      isAnalysing = true;
+      state.isAnalysing = true;
       updateAnalyseButton();
-      setResult("Analysing image…");
-      result.classList.add("scanning");
+      els.scanOverlay.hidden = false;
+      showMessage("Analysing image…", false);
+
       try {
         await waitForImageLoad();
-
-        const predictions = await model.predict(preview);
+        const predictions = await state.model.predict(els.preview);
 
         if (!Array.isArray(predictions) || predictions.length === 0) {
           throw new Error("The model did not return a prediction.");
         }
 
-        predictions.sort((a, b) => b.probability - a.probability);
+        predictions.sort(function (a, b) { return b.probability - a.probability; });
+        const best = predictions[0];
 
-        const bestPrediction = predictions[0];
-
-        if (
-          !bestPrediction ||
-          bestPrediction.probability < CONFIDENCE_THRESHOLD
-        ) {
-          setResult(
-            "Uncertain result. The model needs more information or a clearer image."
-          );
-          return;
+        if (!best) {
+          throw new Error("The model did not return a prediction.");
         }
-      await new Promise(resolve => setTimeout(resolve, 1000));
-result.classList.remove("scanning");
-        showPrediction(bestPrediction);
+
+        if (best.probability < CONFIDENCE_THRESHOLD) {
+          renderUncertain(best);
+        } else {
+          renderPrediction(best, predictions);
+        }
       } catch (error) {
-       result.classList.remove("scanning");
         console.error("Image analysis error:", error);
-        setResult(
-          "Could not analyse this image. Please try another image.",
-          true
-        );
+        showMessage("Could not analyse this image. Please try another image.", true);
       } finally {
-        isAnalysing = false;
+        els.scanOverlay.hidden = true;
+        state.isAnalysing = false;
         updateAnalyseButton();
       }
     }
 
-    analyseButton.addEventListener("click", analyse);
+    // ---------------------------------------------------------
+    // Model loading
+    // ---------------------------------------------------------
+    async function loadAI() {
+      setStatus("loading", "Loading AI model…");
+      try {
+        state.model = await tmImage.load(MODEL_URL, METADATA_URL);
+        const classes = (state.model.getClassLabels && state.model.getClassLabels()) || [];
+        setStatus("ready", "Model ready" + (classes.length ? " — " + classes.length + " classes" : ""));
+        renderIdle();
+      } catch (error) {
+        state.model = null;
+        console.error("Model loading error:", error);
+        setStatus("failed", "Model failed to load");
+        showMessage(
+          "Model loading error. Check that MODEL/model.json, MODEL/metadata.json and MODEL/weights.bin are " +
+          "served next to this page over HTTP (a local web server or GitHub Pages) — opening the file " +
+          "directly via file:// will block the download. See the browser console for details.",
+          true);
+      } finally {
+        updateAnalyseButton();
+      }
+    }
 
+    // ---------------------------------------------------------
+    // Events
+    // ---------------------------------------------------------
+    els.upload.addEventListener("change", function () {
+      handleFile(els.upload.files[0]);
+    });
+
+    els.dropZone.addEventListener("click", function (event) {
+      if (event.target.closest("#analyseButton")) return;
+      els.upload.click();
+    });
+
+    els.dropZone.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+        event.preventDefault();
+        els.upload.click();
+      }
+    });
+
+    ["dragenter", "dragover"].forEach(function (type) {
+      els.dropZone.addEventListener(type, function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        els.dropZone.classList.add("is-dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(function (type) {
+      els.dropZone.addEventListener(type, function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        els.dropZone.classList.remove("is-dragover");
+      });
+    });
+
+    els.dropZone.addEventListener("drop", function (event) {
+      const dropped = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+      if (dropped) {
+        try {
+          // Keep the hidden input in sync so analyse() sees the file.
+          const dt = new DataTransfer();
+          dt.items.add(dropped);
+          els.upload.files = dt.files;
+        } catch (err) {
+          // DataTransfer constructor unavailable (older Safari): analyse
+          // still works because handleFile stored the object URL.
+        }
+        els.upload.dispatchEvent(new Event("change"));
+      }
+    });
+
+    document.addEventListener("paste", function (event) {
+      const items = event.clipboardData && event.clipboardData.files;
+      if (items && items.length > 0) {
+        handleFile(items[0]);
+      }
+    });
+
+    els.analyseButton.addEventListener("click", analyse);
+
+    // Kick off
     loadAI();
+  })();
   </script>
 </body>
 </html>
